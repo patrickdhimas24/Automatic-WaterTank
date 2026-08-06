@@ -1,0 +1,177 @@
+/*************************************************
+ * Automatic Water Tank Controller + Blynk Monitor
+ * ESP32
+ *************************************************/
+
+#define BLYNK_TEMPLATE_ID "id_blynk"
+#define BLYNK_TEMPLATE_NAME "nama_template"
+#define BLYNK_AUTH_TOKEN "token_blynk"
+
+#include <WiFi.h>
+#include <BlynkSimpleEsp32.h>
+
+char ssid[] = "wifi_name";
+char pass[] = "password";
+
+BlynkTimer timer;
+
+//========================================
+// Pin
+//========================================
+#define TRIG_PIN    13
+#define ECHO_PIN    12
+#define RELAY_PIN   14
+#define RED_LED     15
+#define GREEN_LED   16
+
+//========================================
+// Variabel
+//========================================
+const float tinggiTandon = 25.0;
+bool pompa = false;
+
+//========================================
+// Membaca Sensor Ultrasonik
+//========================================
+float bacaJarak()
+{
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(2);
+
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+
+  digitalWrite(TRIG_PIN, LOW);
+
+  long durasi = pulseIn(ECHO_PIN, HIGH);
+
+  float jarak = durasi * 0.0343 / 2.0;
+
+  return jarak;
+}
+
+//========================================
+// Membaca Sensor
+// Kontrol Pompa
+// Kirim ke Blynk
+//========================================
+void monitoring()
+{
+  //----------------------------------------
+  // Baca Sensor
+  //----------------------------------------
+  float jarak = bacaJarak();
+
+  if (jarak > tinggiTandon)
+    jarak = tinggiTandon;
+
+  if (jarak < 0)
+    jarak = 0;
+
+  float tinggiAir = tinggiTandon - jarak;
+  float persenAir = (tinggiAir / tinggiTandon) * 100.0;
+
+  //----------------------------------------
+  // Kontrol Pompa (Histeresis)
+  //----------------------------------------
+  if (persenAir < 20)
+    pompa = true;
+
+  if (persenAir >= 95)
+    pompa = false;
+
+  //----------------------------------------
+  // Relay
+  //----------------------------------------
+  digitalWrite(RELAY_PIN, pompa);
+
+  //----------------------------------------
+  // LED Indikator
+  //----------------------------------------
+  if (pompa)
+  {
+    digitalWrite(RED_LED, HIGH);
+    digitalWrite(GREEN_LED, LOW);
+  }
+  else
+  {
+    digitalWrite(RED_LED, LOW);
+    digitalWrite(GREEN_LED, HIGH);
+  }
+
+  //----------------------------------------
+  // Kirim Data ke Blynk
+  //----------------------------------------
+  Blynk.virtualWrite(V0, persenAir);
+  Blynk.virtualWrite(V1, tinggiAir);
+  Blynk.virtualWrite(V2, jarak);
+  Blynk.virtualWrite(V3, pompa);
+
+  //----------------------------------------
+  // Serial Monitor
+  //----------------------------------------
+  Serial.println("--------------------------------------");
+
+  Serial.print("Jarak Sensor     : ");
+  Serial.print(jarak);
+  Serial.println(" cm");
+
+  Serial.print("Tinggi Air       : ");
+  Serial.print(tinggiAir);
+  Serial.println(" cm");
+
+  Serial.print("Persentase Air   : ");
+  Serial.print(persenAir);
+  Serial.println(" %");
+
+  Serial.print("Status Pompa     : ");
+
+  if (pompa)
+    Serial.println("MENYALA");
+  else
+    Serial.println("MATI");
+
+  Serial.print("Relay            : ");
+  Serial.println(digitalRead(RELAY_PIN));
+
+  Serial.println();
+}
+
+void setup()
+{
+  Serial.begin(115200);
+
+  pinMode(TRIG_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+
+  pinMode(RELAY_PIN, OUTPUT);
+
+  pinMode(RED_LED, OUTPUT);
+  pinMode(GREEN_LED, OUTPUT);
+
+  digitalWrite(RELAY_PIN, LOW);
+  digitalWrite(RED_LED, LOW);
+  digitalWrite(GREEN_LED, HIGH);
+
+  //----------------------------------------
+  // Koneksi WiFi dan Blynk
+  //----------------------------------------
+  Blynk.begin(BLYNK_AUTH_TOKEN, ssid, pass);
+
+  //----------------------------------------
+  // Monitoring setiap 1 detik
+  //----------------------------------------
+  timer.setInterval(1000L, monitoring);
+
+  Serial.println();
+  Serial.println("======================================");
+  Serial.println("Automatic Water Tank Controller");
+  Serial.println("Blynk Monitoring");
+  Serial.println("======================================");
+}
+
+void loop()
+{
+  Blynk.run();
+  timer.run();
+}
